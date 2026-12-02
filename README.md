@@ -3,7 +3,7 @@
 [![PR validation](https://github.com/MALIEV-Co-Ltd/Legacy.Maliev.NotificationService/actions/workflows/pr-validation.yml/badge.svg)](https://github.com/MALIEV-Co-Ltd/Legacy.Maliev.NotificationService/actions/workflows/pr-validation.yml)
 [![Main CI](https://github.com/MALIEV-Co-Ltd/Legacy.Maliev.NotificationService/actions/workflows/ci-main.yml/badge.svg)](https://github.com/MALIEV-Co-Ltd/Legacy.Maliev.NotificationService/actions/workflows/ci-main.yml)
 
-Temporary .NET 10 compatibility service extracted from `maliev-web`. It preserves
+Temporary .NET 11 compatibility service extracted from `maliev-web`. It preserves
 the legacy `Maliev.EmailService` `/Emails` route contract while the new MALIEV
 notification stack is developed independently.
 
