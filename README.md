@@ -12,15 +12,16 @@ Trusted migrated services use the JSON endpoint instead of the legacy query-stri
 ## Architecture
 
 The service uses clean dependency direction: `Api` calls `Application`, provider-independent
-domain rules live in `Domain`, and the Brevo provider adapter lives in `Data`. It depends only on
-the public `Legacy.Maliev.ServiceDefaults` and `Legacy.Maliev.CompatibilityContracts` repositories
-during CI and image builds. Compatibility namespaces and email route/payload behavior remain
-unchanged.
+domain rules live in `Domain`, and the Brevo provider adapter lives in `Data`. The service uses
+the public `Legacy.Maliev.ServiceDefaults` and `Legacy.Maliev.CompatibilityContracts` repositories.
+CI also checks out consumer repositories for compatibility validation. Compatibility namespaces
+and email route/payload behavior remain unchanged.
 
-The legacy service did not own a database. This extraction intentionally removes the old
-Identity/EF/NLog/Swagger footprint and keeps provider credentials in runtime configuration
-only. The Brevo API key must come from `maliev-legacy-secrets` or equivalent environment
-binding, not from source.
+The legacy service did not own a database. The optional, default-off delivery-intent feature
+uses a configured PostgreSQL store and requires its schema to be ready; the service does not
+provision or apply that schema. Provider credentials remain in runtime configuration only.
+The Brevo API key must come from `maliev-legacy-secrets` or equivalent environment binding,
+not from source.
 
 ## API endpoints
 
@@ -43,11 +44,12 @@ binding, not from source.
 - Scalar: `/emails/scalar`
 - Provider: Brevo transactional email
 - Delivery resilience: stable idempotency key, 10-second attempt timeout, and at most two retries for network faults, HTTP 408/429, or provider 5xx responses
-- Database: none owned by this service
+- Database: optional configured PostgreSQL store for default-off delivery intents
 - Secrets: `Brevo:ApiKey` from `maliev-legacy-secrets`
 - Preserved request fields: `to`, `subject`, `body`, `replyTo`, `cc`, `bcc`, `files`
-- Preserved combined attachment limit: 200 MB
-- Modern JSON request fields: `to`, `subject`, `body`, `replyTo`, `cc`, `bcc`; attachments remain on the compatibility routes until they can be referenced through FileService rather than embedded in JSON
+- Legacy combined attachment limit: 100 MiB
+- Kestrel request-body limit: 100 MiB, including encoding and multipart overhead
+- Modern JSON request fields: `to`, `subject`, `body`, `replyTo`, `cc`, `bcc`, `attachments`; the controller checks a 200 MiB decoded aggregate attachment limit, subject to the lower Kestrel request-body limit
 
 Provider diagnostics record only the channel, provider status/failure type, attempt count,
 and duration. Recipient addresses, subjects, bodies, attachments, and API keys are never
