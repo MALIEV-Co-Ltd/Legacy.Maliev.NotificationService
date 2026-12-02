@@ -71,6 +71,9 @@ GitOps, apply Kubernetes resources, enable the dormant overlay, or deploy to GKE
 
 ## Validate
 
+Local validation requires the .NET 11 SDK. The build-and-test workflow passes SDK version
+`11.0.100` to the shared validation action.
+
 ```powershell
 dotnet restore
 dotnet build --no-restore
