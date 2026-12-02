@@ -60,6 +60,27 @@ public sealed class NotificationApplicationServiceTests
         provider.Verify(item => item.SendAsync(It.IsAny<EmailChannel>(), It.IsAny<NotificationSendRequest>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
+    [Theory]
+    [InlineData("reply-to")]
+    [InlineData("cc")]
+    [InlineData("bcc")]
+    public async Task SendAsync_WithInvalidOptionalMailbox_ReturnsBadRequestWithoutDelivery(string field)
+    {
+        var provider = new Mock<INotificationProvider>(MockBehavior.Strict);
+        var service = new NotificationApplicationService(provider.Object, NullLogger<NotificationApplicationService>.Instance);
+        var request = CreateRequest() with
+        {
+            ReplyTo = field == "reply-to" ? "not-an-email" : null,
+            Cc = field == "cc" ? ["copy@example.com", "not-an-email"] : null,
+            Bcc = field == "bcc" ? ["blind@example.com", "not-an-email"] : null,
+        };
+
+        var result = await service.SendAsync(EmailChannel.Info, request, CancellationToken.None);
+
+        Assert.Equal(HttpStatusCode.BadRequest, result.StatusCode);
+        provider.Verify(item => item.SendAsync(It.IsAny<EmailChannel>(), It.IsAny<NotificationSendRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
     [Fact]
     public async Task SendAsync_WhenProviderThrows_ReturnsBadGateway()
     {
