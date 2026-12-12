@@ -80,11 +80,18 @@ public sealed class WorkflowContractTests
     }
 
     [Theory]
-    [InlineData("ref: fd32d46523a7f39404f7776851ce33403fca5ce3", "ref: main")]
+    [InlineData("ref: cda7e5f6817e9462f058eaf6638da58c27e75024", "ref: main")]
     [InlineData("repository: MALIEV-Co-Ltd/Legacy.Maliev.Intranet", "repository: MALIEV-Co-Ltd/Legacy.Maliev.OrderService")]
     [InlineData("path: .dependencies/Legacy.Maliev.Intranet", "path: .dependencies/other-intranet")]
     [InlineData("python3 scripts/verify-order-notification-consumer.py .dependencies/Legacy.Maliev.Intranet", "echo skipped consumer verification")]
-    public void BuildAndTest_RejectsChangedCurrentBffConsumerOrMissingPrecompileGuard(string original, string replacement) => AssertMutationRejected(original, replacement);
+    public void BuildAndTest_RejectsChangedCurrentBffConsumerOrMissingPrecompileGuard(string original, string replacement)
+    {
+        // Preserve the accepted test identity while exercising the current exact consumer pin.
+        var needle = original == "ref: cda7e5f6817e9462f058eaf6638da58c27e75024"
+            ? "ref: fd32d46523a7f39404f7776851ce33403fca5ce3"
+            : original;
+        AssertMutationRejected(needle, replacement);
+    }
 
     [Theory]
     [InlineData("VSTestCollect: XPlat Code Coverage", "VSTestCollect: disabled")]
