@@ -47,7 +47,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: MALIEV-Co-Ltd/Legacy.Maliev.Intranet
-          ref: cda7e5f6817e9462f058eaf6638da58c27e75024
+          ref: fd32d46523a7f39404f7776851ce33403fca5ce3
           path: .dependencies/Legacy.Maliev.Intranet
           persist-credentials: false
       - name: Verify exact BFF consumer before compilation
