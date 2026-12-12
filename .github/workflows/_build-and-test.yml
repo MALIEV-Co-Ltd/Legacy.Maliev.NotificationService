@@ -40,7 +40,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: MALIEV-Co-Ltd/Legacy.Maliev.AccountingService
-          ref: 6369031548d3fc106db144f7cd46a6fc74d32af8
+          ref: 3ec1aecd1ac10fc13c939aa773ba51166b462404
           path: .dependencies/Legacy.Maliev.AccountingService
           persist-credentials: false
       - name: Check out the actual Intranet BFF consumer
