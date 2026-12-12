@@ -31,6 +31,8 @@ public sealed class WorkflowContractTests
         BuildAndTest_RejectsPreviousUploadArtifactPin();
         WorkflowContractValidator.Validate(Workflow);
         AssertMutationRejected("ref: " + WorkflowContractValidator.AccountingSourceRevision, "ref: c22e94a8202964a85ee69b96d5fe62cdc1fafe55");
+        AssertMutationRejected("ref: 826d348795235130e0e79ea6b1f8cec90a3307cd", "ref: 7edcd961024868513fd5f373cab3dcb261197f77");
+        AssertMutationRejected("ref: fd32d46523a7f39404f7776851ce33403fca5ce3", "ref: cda7e5f6817e9462f058eaf6638da58c27e75024");
         AssertMutationRejected("timeout-minutes: 45", "timeout-minutes: 450");
         AssertMutationRejected("fetch-depth: 0", "fetch-depth: 1");
         AssertMutationRejected("timeout-minutes: 20", "timeout-minutes: 200");
@@ -60,8 +62,8 @@ public sealed class WorkflowContractTests
     public void BuildAndTest_RejectsCommentedDependencySha()
     {
         AssertMutationRejected(
-            "ref: 7edcd961024868513fd5f373cab3dcb261197f77",
-            "ref: main # 7edcd961024868513fd5f373cab3dcb261197f77");
+            "ref: 826d348795235130e0e79ea6b1f8cec90a3307cd",
+            "ref: main # 826d348795235130e0e79ea6b1f8cec90a3307cd");
     }
 
     [Theory]
@@ -82,7 +84,14 @@ public sealed class WorkflowContractTests
     [InlineData("repository: MALIEV-Co-Ltd/Legacy.Maliev.Intranet", "repository: MALIEV-Co-Ltd/Legacy.Maliev.OrderService")]
     [InlineData("path: .dependencies/Legacy.Maliev.Intranet", "path: .dependencies/other-intranet")]
     [InlineData("python3 scripts/verify-order-notification-consumer.py .dependencies/Legacy.Maliev.Intranet", "echo skipped consumer verification")]
-    public void BuildAndTest_RejectsChangedCurrentBffConsumerOrMissingPrecompileGuard(string original, string replacement) => AssertMutationRejected(original, replacement);
+    public void BuildAndTest_RejectsChangedCurrentBffConsumerOrMissingPrecompileGuard(string original, string replacement)
+    {
+        // Preserve the accepted test identity while exercising the current exact consumer pin.
+        var needle = original == "ref: cda7e5f6817e9462f058eaf6638da58c27e75024"
+            ? "ref: fd32d46523a7f39404f7776851ce33403fca5ce3"
+            : original;
+        AssertMutationRejected(needle, replacement);
+    }
 
     [Theory]
     [InlineData("VSTestCollect: XPlat Code Coverage", "VSTestCollect: disabled")]
@@ -107,7 +116,7 @@ public sealed class WorkflowContractTests
     [Fact]
     public void Source5ac_UsesVerifiedSharedLoggingInCiAndSelfContainedImageBuild()
     {
-        const string defaultsSha = "7edcd961024868513fd5f373cab3dcb261197f77";
+        const string defaultsSha = "826d348795235130e0e79ea6b1f8cec90a3307cd";
         const string compatibilitySha = "78e48ffc4ee000df0510cba5e7c7a3c4c4d539d7";
         var program = File.ReadAllText(FindRepositoryFile("Legacy.Maliev.NotificationService.Api", "Program.cs"));
         var dockerfile = File.ReadAllText(FindRepositoryFile("Legacy.Maliev.NotificationService.Api", "Dockerfile"));
@@ -242,7 +251,7 @@ public sealed class WorkflowContractTests
 
 internal static partial class WorkflowContractValidator
 {
-    internal const string AccountingSourceRevision = "a0e65818cd33ef1cdf71227bbc37f6df638d9fab";
+    internal const string AccountingSourceRevision = "3ec1aecd1ac10fc13c939aa773ba51166b462404";
     private const string CheckoutAction = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1";
     private const string SharedValidationAction = "MALIEV-Co-Ltd/Legacy.Maliev.Workflows/actions/dotnet-validate@73dd7304ffe85ec504389fd7664cc39070b9f148";
     private const string ProviderGuardRun = """
@@ -368,7 +377,7 @@ internal static partial class WorkflowContractValidator
             new Dictionary<string, string>(StringComparer.Ordinal)
             {
                 ["repository"] = "MALIEV-Co-Ltd/Legacy.Maliev.ServiceDefaults",
-                ["ref"] = "7edcd961024868513fd5f373cab3dcb261197f77",
+                ["ref"] = "826d348795235130e0e79ea6b1f8cec90a3307cd",
                 ["path"] = ".dependencies/Legacy.Maliev.ServiceDefaults",
                 ["persist-credentials"] = "false",
             });
@@ -398,7 +407,7 @@ internal static partial class WorkflowContractValidator
             new Dictionary<string, string>(StringComparer.Ordinal)
             {
                 ["repository"] = "MALIEV-Co-Ltd/Legacy.Maliev.Intranet",
-                ["ref"] = "cda7e5f6817e9462f058eaf6638da58c27e75024",
+                ["ref"] = "fd32d46523a7f39404f7776851ce33403fca5ce3",
                 ["path"] = ".dependencies/Legacy.Maliev.Intranet",
                 ["persist-credentials"] = "false",
             });
