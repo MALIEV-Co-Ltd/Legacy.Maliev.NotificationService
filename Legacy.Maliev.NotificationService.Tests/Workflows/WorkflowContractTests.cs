@@ -167,6 +167,13 @@ public sealed class WorkflowContractTests
             "          solution: Legacy.Maliev.NotificationService.slnx\n      - run: dotnet  restore Legacy.Maliev.NotificationService.slnx");
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("          dotnet-version: '10.0.100'\n")]
+    [InlineData("          dotnet-version: '11.0.x'\n")]
+    public void BuildAndTest_RejectsMissingOrChangedValidationSdk(string replacement) =>
+        AssertMutationRejected("          dotnet-version: '11.0.100'\n", replacement);
+
     [Fact]
     public void BuildAndTest_RejectsMissingLocalDependencyOptIn()
     {
@@ -447,6 +454,7 @@ internal static partial class WorkflowContractValidator
             new Dictionary<string, string>(StringComparer.Ordinal)
             {
                 ["solution"] = "Legacy.Maliev.NotificationService.slnx",
+                ["dotnet-version"] = "11.0.100",
                 ["use-local-maliev-dependencies"] = "true",
             });
     }
