@@ -33,7 +33,7 @@ public sealed class WorkflowContractTests
 
         // Keep these assertions in the frozen structural case: the attachment
         // proof independently verifies the complete 371-test evidence roster.
-        const string sdk = "          dotnet-version: '11.0.100'\n";
+        const string sdk = "          dotnet-version: '11.0.101'\n";
         AssertMutationRejected(sdk, string.Empty);
         AssertMutationRejected(sdk, "          dotnet-version: '10.0.100'\n");
         AssertMutationRejected(sdk, "          dotnet-version: '11.0.x'\n");
@@ -454,7 +454,7 @@ internal static partial class WorkflowContractValidator
             new Dictionary<string, string>(StringComparer.Ordinal)
             {
                 ["solution"] = "Legacy.Maliev.NotificationService.slnx",
-                ["dotnet-version"] = "11.0.100",
+                ["dotnet-version"] = "11.0.101",
                 ["use-local-maliev-dependencies"] = "true",
             });
     }

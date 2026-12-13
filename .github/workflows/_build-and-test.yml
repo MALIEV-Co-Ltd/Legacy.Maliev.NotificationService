@@ -85,7 +85,7 @@ jobs:
         uses: MALIEV-Co-Ltd/Legacy.Maliev.Workflows/actions/dotnet-validate@73dd7304ffe85ec504389fd7664cc39070b9f148
         with:
           solution: Legacy.Maliev.NotificationService.slnx
-          dotnet-version: '11.0.100'
+          dotnet-version: '11.0.101'
           use-local-maliev-dependencies: 'true'
       - name: Prove legacy attachment filename correction causally
         timeout-minutes: 20
