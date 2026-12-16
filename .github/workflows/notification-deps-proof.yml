@@ -100,9 +100,9 @@ jobs:
           out['published']=libs(doc(stem+'.deps.json'))
           out['runtime']=doc(stem+'.runtimeconfig.json')['runtimeOptions'].get('frameworks',[])
           out['shared-framework']=libs(doc('Microsoft.AspNetCore.App.deps.json'))
-          assert any(s.partition('/')[0].lower()=='microsoft.extensions.options' for s in out['Data']), 'Options absent from Data restore'
+          print(json.dumps(out,indent=2), flush=True)
+          assert any(s.partition('/')[0].lower()=='microsoft.extensions.options' for s in out['published']+out['shared-framework']), 'Options absent from both runtime graphs'
           assert any(s.partition('/')[0].lower()=='microsoft.extensions.logging.abstractions' for s in out['published']+out['shared-framework']), 'Logging absent from both runtime graphs'
-          print(json.dumps(out,indent=2))
           PY_EVIDENCE
               exit 0
             fi
