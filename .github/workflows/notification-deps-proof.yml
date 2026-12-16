@@ -34,7 +34,7 @@ jobs:
           cleanup() {
             docker rm "$witness" >/dev/null 2>&1 || true
             docker image rm "$builder" >/dev/null 2>&1 || true
-            rm -f "$evidence"/*.json "$evidence/Dockerfile"
+            rm -f "$evidence"/*.json "$evidence"/*.dll "$evidence/Dockerfile"
             rmdir "$evidence" || true
             docker rm -f "$name" >/dev/null 2>&1 || true
             docker image rm "$image" >/dev/null 2>&1 || true
@@ -65,7 +65,6 @@ jobs:
             pid="$(docker inspect --format '{{.State.Pid}}' "$name")"
             if [[ "$pid" == 0 ]]; then
               echo "NotificationService exited before readiness." >&2
-              docker logs "$name" >&2
               exit 1
             fi
             probe() {
@@ -85,8 +84,13 @@ jobs:
               framework="$(docker exec "$name" dotnet --list-runtimes | awk '$1=="Microsoft.AspNetCore.App" && $2 ~ /^11[.]/ {print $2}')"
               [[ "$framework" =~ ^11[.][0-9]+[.][0-9]+$ ]]
               docker cp "$name:/usr/share/dotnet/shared/Microsoft.AspNetCore.App/$framework/Microsoft.AspNetCore.App.deps.json" "$evidence/Microsoft.AspNetCore.App.deps.json"
+              for dll in Microsoft.Extensions.Options.dll Microsoft.Extensions.Logging.Abstractions.dll; do
+                if ! docker cp "$name:/app/$dll" "$evidence/app-$dll" 2>/dev/null; then
+                  docker cp "$name:/usr/share/dotnet/shared/Microsoft.AspNetCore.App/$framework/$dll" "$evidence/framework-$dll"
+                fi
+              done
               python3 - "$evidence" <<'PY_EVIDENCE'
-          import json, pathlib, sys
+          import hashlib, json, pathlib, re, sys
           root=pathlib.Path(sys.argv[1])
           stem='Legacy.Maliev.NotificationService.Api'
           targets={'microsoft.extensions.logging.abstractions','microsoft.extensions.options'}
@@ -100,14 +104,33 @@ jobs:
           out['published']=libs(doc(stem+'.deps.json'))
           out['runtime']=doc(stem+'.runtimeconfig.json')['runtimeOptions'].get('frameworks',[])
           out['shared-framework']=libs(doc('Microsoft.AspNetCore.App.deps.json'))
+          def witness(dll):
+              path=next((p for p in (root/('app-'+dll),root/('framework-'+dll)) if p.is_file()),None)
+              assert path is not None, 'Allowlisted runtime assembly not found'
+              origin=path.name.split('-',1)[0]
+              manifest=doc(stem+'.deps.json' if origin=='app' else 'Microsoft.AspNetCore.App.deps.json')
+              matches=set()
+              for graph in manifest['targets'].values():
+                  for library, assets in graph.items():
+                      for kind in ('runtime','runtimeTargets'):
+                          for asset, meta in assets.get(kind,{}).items():
+                              if pathlib.PurePosixPath(asset).name==dll:
+                                  versions=tuple(meta.get(key,'') for key in ('assemblyVersion','fileVersion'))
+                                  if all(v and re.fullmatch(r'[0-9]+(?:[.][0-9]+){1,3}',v) for v in versions):
+                                      matches.add(versions)
+              assert len(matches)==1, 'Allowlisted runtime assembly version unresolved or ambiguous'
+              payload=path.read_bytes()
+              assert len(payload)>4096 and payload[:2]==b'MZ', 'Runtime assembly is not a PE image'
+              pe=int.from_bytes(payload[60:64],'little')
+              assert payload[pe:pe+4]==b'PE\x00\x00' and b'BSJB' in payload, 'Runtime assembly lacks managed metadata'
+              av,fv=matches.pop()
+              return {'source':origin,'assemblyVersion':av,'fileVersion':fv,'sha256':hashlib.sha256(payload).hexdigest()}
+          out['runtime-assemblies']={dll:witness(dll) for dll in ('Microsoft.Extensions.Options.dll','Microsoft.Extensions.Logging.Abstractions.dll')}
           print(json.dumps(out,indent=2), flush=True)
-          assert any(s.partition('/')[0].lower()=='microsoft.extensions.options' for s in out['published']+out['shared-framework']), 'Options absent from both runtime graphs'
-          assert any(s.partition('/')[0].lower()=='microsoft.extensions.logging.abstractions' for s in out['published']+out['shared-framework']), 'Logging absent from both runtime graphs'
           PY_EVIDENCE
               exit 0
             fi
             sleep 1
           done
           echo "NotificationService did not become ready." >&2
-          docker logs "$name" >&2
           exit 1
