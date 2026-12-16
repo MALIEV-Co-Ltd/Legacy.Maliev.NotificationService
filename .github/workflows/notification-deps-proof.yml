@@ -1,0 +1,113 @@
+name: Notification dependency proof (isolated)
+
+on:
+  push:
+    branches: [codex/no-publish-notification98-deps-20261216]
+    paths: [.github/workflows/notification-deps-proof.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  container-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check out PR candidate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: a738a14dc4ab145eb3ca679f27f444c66146b25e
+          fetch-depth: 2
+      - name: Build and start the runtime image without publication
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = a738a14dc4ab145eb3ca679f27f444c66146b25e
+          test "$(git rev-parse HEAD^1)" = c2b892d09b3c421bc2c147dcffabad32c532655d
+          test "$(git rev-parse HEAD^2)" = c5c9ec33a9d87e66bd29ba481bf362372522e8eb
+          image="notification-smoke:${GITHUB_SHA}"
+          name="notification-smoke-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          evidence="$(mktemp -d)"
+          builder="notification-builder:${GITHUB_RUN_ID}"
+          witness="${name}-stage"
+          cleanup() {
+            docker rm "$witness" >/dev/null 2>&1 || true
+            docker image rm "$builder" >/dev/null 2>&1 || true
+            rm -f "$evidence"/*.json "$evidence/Dockerfile"
+            rmdir "$evidence" || true
+            docker rm -f "$name" >/dev/null 2>&1 || true
+            docker image rm "$image" >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+          sed -e 's|mcr.microsoft.com/dotnet/sdk:11.0 AS|mcr.microsoft.com/dotnet/sdk:11.0@sha256:6a14ece77c00a311b43289dd63ba7ae5aec70242374648fb9c32e629a1434f7d AS|' \
+              -e 's|mcr.microsoft.com/dotnet/aspnet:11.0 AS|mcr.microsoft.com/dotnet/aspnet:11.0@sha256:ec42ae2b180bd5ac1bb71d9aa746edacde13428a75ebc4d859917742a63edc30 AS|' \
+              Legacy.Maliev.NotificationService.Api/Dockerfile > "$evidence/Dockerfile"
+          test "$(grep -c '^FROM .\+@sha256:' "$evidence/Dockerfile")" = 2
+          DOCKER_BUILDKIT=1 docker build --file "$evidence/Dockerfile" --target build --tag "$builder" .
+          DOCKER_BUILDKIT=1 docker build --file "$evidence/Dockerfile" --tag "$image" .
+          docker create --network none --name "$witness" "$builder" true >/dev/null
+          for part in Application Data Api; do
+            docker cp "$witness:/src/Legacy.Maliev.NotificationService.$part/obj/project.assets.json" "$evidence/$part.assets.json"
+          done
+          docker image inspect --format '{{.Id}}' "$image"
+          runtime="$(docker run --rm --network none --entrypoint dotnet "$image" --list-runtimes)"
+          grep -Eq '^Microsoft\.AspNetCore\.App 11\.' <<< "$runtime"
+          jwt_public_key="$(openssl genpkey -quiet -algorithm RSA -pkeyopt rsa_keygen_bits:2048 |
+            openssl pkey -pubout | base64 -w0)"
+          docker run -d --name "$name" --network none --cap-drop ALL \
+            --security-opt no-new-privileges \
+            -e ASPNETCORE_ENVIRONMENT=Production \
+            -e Notifications__DeliveryIntentsEnabled=false \
+            -e Brevo__ApiKey=smoke-placeholder-not-a-credential \
+            -e "Jwt__PublicKey=$jwt_public_key" "$image" >/dev/null
+          for attempt in {1..60}; do
+            pid="$(docker inspect --format '{{.State.Pid}}' "$name")"
+            if [[ "$pid" == 0 ]]; then
+              echo "NotificationService exited before readiness." >&2
+              docker logs "$name" >&2
+              exit 1
+            fi
+            probe() {
+              local status
+              status="$(sudo nsenter --target "$pid" --net curl --noproxy '*' \
+                --silent --show-error --output /dev/null --write-out '%{http_code}' \
+                --max-time 2 "http://127.0.0.1:8080/emails/$1" 2>/dev/null)" || return 1
+              [[ "$status" == 200 ]]
+            }
+            if probe liveness && probe readiness; then
+              sudo awk '$1=="Uid:" { found=1; if ($2<=0 || $3<=0 || $4<=0 || $5<=0) exit 1 } END { if (!found) exit 1 }' "/proc/$pid/status"
+              echo "NotificationService starts as non-root on ASP.NET Core 11; liveness and readiness returned HTTP 200."
+              for suffix in deps runtimeconfig; do
+                f="Legacy.Maliev.NotificationService.Api.$suffix.json"
+                docker cp "$name:/app/$f" "$evidence/$f"
+              done
+              framework="$(docker exec "$name" dotnet --list-runtimes | awk '$1=="Microsoft.AspNetCore.App" && $2 ~ /^11[.]/ {print $2}')"
+              [[ "$framework" =~ ^11[.][0-9]+[.][0-9]+$ ]]
+              docker cp "$name:/usr/share/dotnet/shared/Microsoft.AspNetCore.App/$framework/Microsoft.AspNetCore.App.deps.json" "$evidence/Microsoft.AspNetCore.App.deps.json"
+              python3 - "$evidence" <<'PY_EVIDENCE'
+          import json, pathlib, sys
+          root=pathlib.Path(sys.argv[1])
+          stem='Legacy.Maliev.NotificationService.Api'
+          targets={'microsoft.extensions.logging.abstractions','microsoft.extensions.options'}
+          def doc(name):
+              return json.loads((root/name).read_text())
+          def libs(obj):
+              return sorted(k for k in obj['libraries'] if k.partition('/')[0].lower() in targets)
+          out={}
+          for name in ['Application','Data','Api']:
+              out[name]=libs(doc(name+'.assets.json'))
+          out['published']=libs(doc(stem+'.deps.json'))
+          out['runtime']=doc(stem+'.runtimeconfig.json')['runtimeOptions'].get('frameworks',[])
+          out['shared-framework']=libs(doc('Microsoft.AspNetCore.App.deps.json'))
+          assert any(s.partition('/')[0].lower()=='microsoft.extensions.options' for s in out['Data']), 'Options absent from Data restore'
+          assert any(s.partition('/')[0].lower()=='microsoft.extensions.logging.abstractions' for s in out['published']+out['shared-framework']), 'Logging absent from both runtime graphs'
+          print(json.dumps(out,indent=2))
+          PY_EVIDENCE
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "NotificationService did not become ready." >&2
+          docker logs "$name" >&2
+          exit 1
