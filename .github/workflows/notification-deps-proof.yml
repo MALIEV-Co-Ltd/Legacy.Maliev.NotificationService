@@ -81,12 +81,12 @@ jobs:
                 f="Legacy.Maliev.NotificationService.Api.$suffix.json"
                 docker cp "$name:/app/$f" "$evidence/$f"
               done
-              framework="$(docker exec "$name" dotnet --list-runtimes | awk '$1=="Microsoft.AspNetCore.App" && $2 ~ /^11[.]/ {print $2}')"
+              framework="$(docker exec "$name" dotnet --list-runtimes | awk '$1=="Microsoft.NETCore.App" && $2 ~ /^11[.]/ {print $2}')"
               [[ "$framework" =~ ^11[.][0-9]+[.][0-9]+$ ]]
-              docker cp "$name:/usr/share/dotnet/shared/Microsoft.AspNetCore.App/$framework/Microsoft.AspNetCore.App.deps.json" "$evidence/Microsoft.AspNetCore.App.deps.json"
+              docker cp "$name:/usr/share/dotnet/shared/Microsoft.NETCore.App/$framework/Microsoft.NETCore.App.deps.json" "$evidence/Microsoft.NETCore.App.deps.json"
               for dll in Microsoft.Extensions.Options.dll Microsoft.Extensions.Logging.Abstractions.dll; do
                 if ! docker cp "$name:/app/$dll" "$evidence/app-$dll" 2>/dev/null; then
-                  docker cp "$name:/usr/share/dotnet/shared/Microsoft.AspNetCore.App/$framework/$dll" "$evidence/framework-$dll"
+                  docker cp "$name:/usr/share/dotnet/shared/Microsoft.NETCore.App/$framework/$dll" "$evidence/framework-$dll"
                 fi
               done
               python3 - "$evidence" <<'PY_EVIDENCE'
@@ -103,12 +103,12 @@ jobs:
               out[name]=libs(doc(name+'.assets.json'))
           out['published']=libs(doc(stem+'.deps.json'))
           out['runtime']=doc(stem+'.runtimeconfig.json')['runtimeOptions'].get('frameworks',[])
-          out['shared-framework']=libs(doc('Microsoft.AspNetCore.App.deps.json'))
+          out['shared-framework']=libs(doc('Microsoft.NETCore.App.deps.json'))
           def witness(dll):
               path=next((p for p in (root/('app-'+dll),root/('framework-'+dll)) if p.is_file()),None)
               assert path is not None, 'Allowlisted runtime assembly not found'
               origin=path.name.split('-',1)[0]
-              manifest=doc(stem+'.deps.json' if origin=='app' else 'Microsoft.AspNetCore.App.deps.json')
+              manifest=doc(stem+'.deps.json' if origin=='app' else 'Microsoft.NETCore.App.deps.json')
               matches=set()
               for graph in manifest['targets'].values():
                   for library, assets in graph.items():
