@@ -1,0 +1,65 @@
+name: Notification container smoke
+
+on:
+  pull_request:
+    branches: [main, develop, staging]
+
+permissions:
+  contents: read
+
+jobs:
+  container-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out PR candidate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Build and start the runtime image without publication
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          image="notification-smoke:${GITHUB_SHA}"
+          name="notification-smoke-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          cleanup() {
+            docker rm -f "$name" >/dev/null 2>&1 || true
+            docker image rm "$image" >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+          docker build --pull --file Legacy.Maliev.NotificationService.Api/Dockerfile --tag "$image" .
+          runtime="$(docker run --rm --network none --entrypoint dotnet "$image" --list-runtimes)"
+          grep -Eq '^Microsoft\.AspNetCore\.App 11\.' <<< "$runtime"
+          jwt_public_key="$(openssl genpkey -quiet -algorithm RSA -pkeyopt rsa_keygen_bits:2048 |
+            openssl pkey -pubout | base64 -w0)"
+          docker run -d --name "$name" --network none --cap-drop ALL \
+            --security-opt no-new-privileges \
+            -e ASPNETCORE_ENVIRONMENT=Production \
+            -e Notifications__DeliveryIntentsEnabled=false \
+            -e Brevo__ApiKey=smoke-placeholder-not-a-credential \
+            -e "Jwt__PublicKey=$jwt_public_key" "$image" >/dev/null
+          for attempt in {1..60}; do
+            pid="$(docker inspect --format '{{.State.Pid}}' "$name")"
+            if [[ "$pid" == 0 ]]; then
+              echo "NotificationService exited before readiness." >&2
+              docker logs "$name" >&2
+              exit 1
+            fi
+            probe() {
+              local status
+              status="$(sudo nsenter --target "$pid" --net curl --noproxy '*' \
+                --silent --show-error --output /dev/null --write-out '%{http_code}' \
+                --max-time 2 "http://127.0.0.1:8080/emails/$1" 2>/dev/null)" || return 1
+              [[ "$status" == 200 ]]
+            }
+            if probe liveness && probe readiness; then
+              sudo awk '$1=="Uid:" { found=1; if ($2<=0 || $3<=0 || $4<=0 || $5<=0) exit 1 } END { if (!found) exit 1 }' "/proc/$pid/status"
+              echo "NotificationService starts as non-root on ASP.NET Core 11; liveness and readiness returned HTTP 200."
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "NotificationService did not become ready." >&2
+          docker logs "$name" >&2
+          exit 1

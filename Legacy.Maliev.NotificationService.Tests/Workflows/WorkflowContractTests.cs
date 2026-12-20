@@ -30,6 +30,13 @@ public sealed class WorkflowContractTests
     {
         BuildAndTest_RejectsPreviousUploadArtifactPin();
         WorkflowContractValidator.Validate(Workflow);
+
+        // Keep these assertions in the frozen structural case: the attachment
+        // proof independently verifies the complete 371-test evidence roster.
+        const string sdk = "          dotnet-version: '11.0.101'\n";
+        AssertMutationRejected(sdk, string.Empty);
+        AssertMutationRejected(sdk, "          dotnet-version: '10.0.100'\n");
+        AssertMutationRejected(sdk, "          dotnet-version: '11.0.x'\n");
         AssertMutationRejected("ref: " + WorkflowContractValidator.AccountingSourceRevision, "ref: c22e94a8202964a85ee69b96d5fe62cdc1fafe55");
         AssertMutationRejected("ref: 826d348795235130e0e79ea6b1f8cec90a3307cd", "ref: 7edcd961024868513fd5f373cab3dcb261197f77");
         AssertMutationRejected("ref: fd32d46523a7f39404f7776851ce33403fca5ce3", "ref: cda7e5f6817e9462f058eaf6638da58c27e75024");
@@ -447,6 +454,7 @@ internal static partial class WorkflowContractValidator
             new Dictionary<string, string>(StringComparer.Ordinal)
             {
                 ["solution"] = "Legacy.Maliev.NotificationService.slnx",
+                ["dotnet-version"] = "11.0.101",
                 ["use-local-maliev-dependencies"] = "true",
             });
     }
