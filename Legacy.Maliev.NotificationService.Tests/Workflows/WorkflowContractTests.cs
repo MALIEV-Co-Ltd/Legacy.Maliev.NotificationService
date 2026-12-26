@@ -258,7 +258,7 @@ public sealed class WorkflowContractTests
 
 internal static partial class WorkflowContractValidator
 {
-    internal const string AccountingSourceRevision = "3ec1aecd1ac10fc13c939aa773ba51166b462404";
+    internal const string AccountingSourceRevision = "39fe8ed8a22b16f3bb03539846e97e12818dbc6d";
     private const string CheckoutAction = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1";
     private const string SharedValidationAction = "MALIEV-Co-Ltd/Legacy.Maliev.Workflows/actions/dotnet-validate@73dd7304ffe85ec504389fd7664cc39070b9f148";
     private const string ProviderGuardRun = """
