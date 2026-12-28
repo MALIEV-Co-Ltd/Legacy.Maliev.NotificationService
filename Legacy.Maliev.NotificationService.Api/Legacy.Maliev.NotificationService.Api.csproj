@@ -19,6 +19,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="OpenTelemetry.Exporter.Prometheus.AspNetCore" Version="[1.19.1-beta.1]" />
     <ProjectReference Include="..\Legacy.Maliev.NotificationService.Application\Legacy.Maliev.NotificationService.Application.csproj" />
     <ProjectReference Include="..\Legacy.Maliev.NotificationService.Data\Legacy.Maliev.NotificationService.Data.csproj" />
   </ItemGroup>

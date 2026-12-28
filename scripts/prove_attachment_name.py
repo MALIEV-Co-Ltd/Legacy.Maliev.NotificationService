@@ -30,6 +30,8 @@ OBSERVER_METHODS = {
     "OrdinaryProviderFailure_RecordsOneHandledFailureWithoutHealthOrSyntheticIdentity",
 }
 OBSERVER_IDENTITIES = {(OBSERVER_CLASS, method, OBSERVER_CLASS + "." + method) for method in OBSERVER_METHODS}
+METRICS_METHOD = "EmailsMetrics_ReturnsNumericSamplesWithoutProviderCalls"
+METRICS_IDENTITY = (OBSERVER_CLASS, METRICS_METHOD, OBSERVER_CLASS + "." + METRICS_METHOD)
 SOURCE207_IDENTITIES = frozenset({
     ("Legacy.Maliev.NotificationService.Tests.Workflows.ProviderResourceGuardCallerTests", "ActualCaller_RejectsTrackedRootResourceFromNestedDirectory", "Legacy.Maliev.NotificationService.Tests.Workflows.ProviderResourceGuardCallerTests.ActualCaller_RejectsTrackedRootResourceFromNestedDirectory(name: \"JwtSigningKey\", extension: \".resx\")"),
     ("Legacy.Maliev.NotificationService.Tests.Workflows.ProviderResourceGuardCallerTests", "ActualCaller_RejectsTrackedRootResourceFromNestedDirectory", "Legacy.Maliev.NotificationService.Tests.Workflows.ProviderResourceGuardCallerTests.ActualCaller_RejectsTrackedRootResourceFromNestedDirectory(name: \"JwtSigningKey\", extension: \".Designer.cs\")"),
@@ -148,14 +150,15 @@ def verify_full(path, inventory):
     require(not tree.findall(".//t:ErrorInfo", NS)
             and not any(info.get("outcome") in {"Error", "Failed"} for info in tree.findall(".//t:RunInfo", NS)),
             "Full suite contains an error notice")
-    require(len(rows) == 371 and all(r["outcome"] == "Passed" and not r["errorInfo"] for r in rows), "Full suite must pass all 371")
+    require(len(rows) == 372 and all(r["outcome"] == "Passed" and not r["errorInfo"] for r in rows), "Full suite must pass all 372")
     identity = lambda row: (row["class"], row["method"], row["name"])
+    require(sum(identity(row) == METRICS_IDENTITY for row in rows) == 1, "Full suite changed the metrics identity")
     observers = Counter(identity(row) for row in rows if identity(row) in OBSERVER_IDENTITIES)
     require(observers == Counter({key: 1 for key in OBSERVER_IDENTITIES}), "Full suite changed exact three observer identities")
     source207 = Counter(identity(row) for row in rows if identity(row) in SOURCE207_IDENTITIES)
     require(len(SOURCE207_IDENTITIES) == 21 and source207 == Counter({key: 1 for key in SOURCE207_IDENTITIES}),
             "Full suite changed exact twenty-one source207 identities")
-    prior = Counter(identity(row) for row in rows if row["class"] != CLASS
+    prior = Counter(identity(row) for row in rows if row["class"] != CLASS and identity(row) != METRICS_IDENTITY
                     and identity(row) not in OBSERVER_IDENTITIES and identity(row) not in SOURCE207_IDENTITIES)
     expected = Counter({(r["className"], r["method"], r["testName"]): r["executions"] for r in inventory["rows"]})
     require(sum(expected.values()) == 327 and prior == expected, "Full suite changed accepted 327 identities")

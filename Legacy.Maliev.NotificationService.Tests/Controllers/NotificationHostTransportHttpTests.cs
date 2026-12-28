@@ -1,3 +1,5 @@
+using System.Diagnostics.Metrics;
+using System.Globalization;
 using System.IdentityModel.Tokens.Jwt;
 using System.Net;
 using System.Security.Claims;
@@ -17,6 +19,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.IdentityModel.Tokens;
+using OpenTelemetry.Metrics;
 
 namespace Legacy.Maliev.NotificationService.Tests.Controllers;
 
@@ -158,6 +161,46 @@ public sealed class NotificationHostTransportHttpTests
         Assert.Equal(allowed ? origin : "", context.Response.Headers.AccessControlAllowOrigin.ToString());
         Assert.Equal(0, context.Response.Headers.WWWAuthenticate.Count);
         Assert.Equal("max-age=2592000", context.Response.Headers["Strict-Transport-Security"].ToString());
+    }
+
+    /// <summary>Requires numeric samples from the real metrics route without invoking the email provider.</summary>
+    /// <returns>A task that completes when the scrape has the recorded counter, gauge and histogram.</returns>
+    [Fact]
+    public async Task EmailsMetrics_ReturnsNumericSamplesWithoutProviderCalls()
+    {
+        var prefix = $"notification_{Guid.NewGuid():N}";
+        using var meter = new Meter(prefix);
+        await using var factory = Factory();
+        await using var host = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+            services.ConfigureOpenTelemetryMeterProvider(metrics => metrics.AddMeter(meter.Name))));
+        using var client = host.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+
+        meter.CreateCounter<long>($"{prefix}_messages").Add(7);
+        meter.CreateGauge<double>($"{prefix}_ratio").Record(2.75);
+        meter.CreateHistogram<double>($"{prefix}_duration").Record(0.375);
+
+        client.DefaultRequestHeaders.Accept.ParseAdd("text/plain; version=0.0.4");
+        using var response = await client.GetAsync("/emails/metrics", deadline.Token);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(0, factory.ProviderCalls);
+        var text = await response.Content.ReadAsStringAsync(deadline.Token);
+        var lines = text.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        Assert.NotEmpty(lines);
+        AssertSample($"{prefix}_messages_total", 7);
+        AssertSample($"{prefix}_ratio", 2.75);
+        AssertSample($"{prefix}_duration_count", 1);
+        AssertSample($"{prefix}_duration_sum", 0.375);
+
+        void AssertSample(string name, double expected)
+        {
+            var line = Assert.Single(lines, row => row.StartsWith(name + " ", StringComparison.Ordinal)
+                || row.StartsWith(name + "{", StringComparison.Ordinal));
+            // Optional scope labels precede the value and an optional timestamp follows it.
+            var start = line[name.Length] == '{' ? line.IndexOf('}') + 1 : name.Length;
+            var value = line[start..].TrimStart().Split(' ', 2)[0];
+            Assert.Equal(expected, double.Parse(value, CultureInfo.InvariantCulture));
+        }
     }
 
     [Fact]
