@@ -207,6 +207,8 @@ class AttachmentNameProofTests(unittest.TestCase):
         for cls, method, name in source207_fixture_rows():
             append(cls, method, name)
         observer = "Legacy.Maliev.NotificationService.Tests.Controllers.NotificationHostTransportHttpTests"
+        metrics = "EmailsMetrics_ReturnsNumericSamplesWithoutProviderCalls"
+        append(observer, metrics, observer + "." + metrics)
         for method in (
             "RegisteredHealth_IdentifiesOnlyTheServingHostWithoutSuccessfulProbeLogs",
             "SyntheticObservation_RequiresNativeLoopbackAndNonceAndSharesTheHealthIdentity",
@@ -215,7 +217,7 @@ class AttachmentNameProofTests(unittest.TestCase):
             append(observer, method, observer + "." + method)
         counters = root.find(".//" + N + "Counters")
         for name in ("total", "executed", "passed"):
-            counters.set(name, "371")
+            counters.set(name, "372")
         return root, inventory
 
     def check_full(self, root, inventory):
@@ -227,14 +229,42 @@ class AttachmentNameProofTests(unittest.TestCase):
     def test_full350_retains_all_frozen327_and_twenty_attachment_identities(self):
         root, inventory = self.full_fixture()
         rows = self.check_full(root, inventory)
-        self.assertEqual(371, len(rows))
-        self.assertEqual(350, len(rows) - len(source207_fixture_rows()))
+        self.assertEqual(372, len(rows))
+        prior = [row for row in rows if row["method"] != "EmailsMetrics_ReturnsNumericSamplesWithoutProviderCalls"]
+        self.assertEqual(371, len(prior))
+        self.assertEqual(350, len(prior) - len(source207_fixture_rows()))
         self.assertEqual(22, sum(row["class"] == "Legacy.Maliev.NotificationService.Tests.Controllers.NotificationHostTransportHttpTests"
                                  and not row["name"].endswith((
                                      ".RegisteredHealth_IdentifiesOnlyTheServingHostWithoutSuccessfulProbeLogs",
                                      ".SyntheticObservation_RequiresNativeLoopbackAndNonceAndSharesTheHealthIdentity",
                                      ".OrdinaryProviderFailure_RecordsOneHandledFailureWithoutHealthOrSyntheticIdentity",
-                                 )) for row in rows))
+                                 )) for row in prior))
+
+    def test_full_requires_exact_metrics_identity_alongside_the_previous_371(self):
+        for mutation in ("previous-371", "substitution", "duplicate"):
+            root, inventory = self.full_fixture()
+            definitions, results = root.find(N + "TestDefinitions"), root.find(N + "Results")
+            index = next(i for i, definition in enumerate(definitions)
+                         if definition.find(N + "TestMethod").get("name") == "EmailsMetrics_ReturnsNumericSamplesWithoutProviderCalls")
+            if mutation == "previous-371":
+                definitions.remove(definitions[index])
+                results.remove(results[index])
+                for key in ("total", "executed", "passed"):
+                    root.find(".//" + N + "Counters").set(key, "371")
+            elif mutation == "substitution":
+                method = definitions[index].find(N + "TestMethod")
+                method.set("name", "UnreviewedMetrics")
+                name = method.get("className") + ".UnreviewedMetrics"
+                definitions[index].set("name", name)
+                results[index].set("testName", name)
+            else:
+                # Replace a prior tuple while preserving 372 distinct result and execution IDs.
+                definitions[20].set("name", definitions[index].get("name"))
+                for key in ("className", "name"):
+                    definitions[20].find(N + "TestMethod").set(key, definitions[index].find(N + "TestMethod").get(key))
+                results[20].set("testName", results[index].get("testName"))
+            with self.subTest(mutation=mutation), self.assertRaises(ValueError):
+                self.check_full(root, inventory)
 
     def test_full_rejects_missing_duplicate_or_renamed_observer(self):
         for mutation in ("missing", "duplicate", "renamed", "argument"):
@@ -244,7 +274,7 @@ class AttachmentNameProofTests(unittest.TestCase):
                 definitions.remove(definitions[-1])
                 results.remove(results[-1])
                 for key in ("total", "executed", "passed"):
-                    root.find(".//" + N + "Counters").set(key, "370")
+                    root.find(".//" + N + "Counters").set(key, "371")
             elif mutation == "duplicate":
                 definitions[-1].set("name", definitions[-2].get("name"))
                 definitions[-1].find(N + "TestMethod").set("name", definitions[-2].find(N + "TestMethod").get("name"))
@@ -281,18 +311,18 @@ class AttachmentNameProofTests(unittest.TestCase):
             counters = root.find(".//" + N + "Counters")
             if mutation == "failed":
                 result.set("outcome", "Failed")
-                counters.set("passed", "370")
+                counters.set("passed", "371")
                 counters.set("failed", "1")
                 root.find(N + "ResultSummary").set("outcome", "Failed")
             elif mutation == "skipped":
                 result.set("outcome", "NotExecuted")
-                counters.set("passed", "370")
+                counters.set("passed", "371")
             elif mutation == "error-info":
                 ET.SubElement(ET.SubElement(result, N + "Output"), N + "ErrorInfo")
             elif mutation == "run-error":
                 ET.SubElement(ET.SubElement(root.find(N + "ResultSummary"), N + "RunInfos"), N + "RunInfo", outcome="Error")
             elif mutation == "counter":
-                counters.set("passed", "372")
+                counters.set("passed", "373")
             elif mutation == "nested-summary":
                 ET.SubElement(ET.SubElement(root, N + "Extension"), N + "ResultSummary", outcome="Failed")
             elif mutation == "nested-counter":
@@ -345,7 +375,8 @@ class AttachmentNameProofTests(unittest.TestCase):
     def test_historical350_is_not_successor371_and_inventory_stays327(self):
         root, inventory = self.full_fixture()
         definitions, results = root.find(N + "TestDefinitions"), root.find(N + "Results")
-        for _ in range(21):
+        # Remove the 21 source207 cases and the metrics case, preserving the three observers.
+        for _ in range(22):
             definitions.remove(definitions[347])
             results.remove(results[347])
         for key in ("total", "executed", "passed"):
